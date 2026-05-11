@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ピクセル距離当てゲーム</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f13;
+      color: #e8e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px;
+    }
+
+    header { text-align: center; margin-bottom: 32px; }
+    header h1 {
+      font-size: 1.5rem; font-weight: 600;
+      letter-spacing: 0.05em; color: #a78bfa;
+    }
+    header p { font-size: 0.875rem; color: #6b7280; margin-top: 4px; }
+
+    .stats { display: flex; gap: 24px; margin-bottom: 28px; }
+    .stat { text-align: center; }
+    .stat-label {
+      font-size: 0.7rem; text-transform: uppercase;
+      letter-spacing: 0.1em; color: #6b7280;
+    }
+    .stat-value {
+      font-size: 1.5rem; font-weight: 700;
+      color: #e8e8f0; font-variant-numeric: tabular-nums;
+    }
+    .stat-value.score { color: #a78bfa; }
+
+    .game-area {
+      background: #1a1a24;
+      border: 1px solid #2a2a3a;
+      border-radius: 12px;
+      width: 100%; max-width: 700px; height: 320px;
+      position: relative; overflow: hidden;
+      margin-bottom: 28px;
+    }
+    .game-area::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 8px;
+      background: repeating-linear-gradient(
+        to right, #2a2a3a 0px, #2a2a3a 1px, transparent 1px, transparent 10px
+      );
+    }
+
+    .rect {
+      position: absolute;
+      background: #3730a3;
+    }
+
+    /* SVG overlay for Figma-style measurement */
+    #measureSvg {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none; overflow: visible;
+    }
+
+    .input-row {
+      display: flex; gap: 12px; align-items: center; margin-bottom: 20px;
+    }
+    .input-row label { font-size: 0.875rem; color: #9ca3af; white-space: nowrap; }
+
+    .pixel-input {
+      background: #1a1a24; border: 2px solid #2a2a3a;
+      border-radius: 8px; color: #e8e8f0;
+      font-size: 1.25rem; font-weight: 600;
+      padding: 10px 16px; width: 120px; text-align: center;
+      outline: none; transition: border-color 0.2s;
+      font-variant-numeric: tabular-nums;
+    }
+    .pixel-input:focus { border-color: #a78bfa; }
+    .px-unit { color: #6b7280; font-size: 0.85rem; }
+
+    .btn {
+      padding: 10px 24px; border-radius: 8px;
+      font-size: 0.9rem; font-weight: 600;
+      cursor: pointer; border: none;
+      transition: transform 0.1s, background 0.15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: #6d28d9; color: #fff; }
+    .btn-primary:hover { background: #7c3aed; }
+    .btn-secondary {
+      background: #1a1a24; color: #9ca3af; border: 1px solid #2a2a3a;
+    }
+    .btn-secondary:hover { border-color: #4b5563; color: #e8e8f0; }
+
+    .feedback {
+      min-height: 52px; background: #1a1a24; border: 1px solid #2a2a3a;
+      border-radius: 10px; padding: 12px 20px;
+      width: 100%; max-width: 700px;
+      display: flex; align-items: center; gap: 12px;
+      opacity: 0; transition: opacity 0.3s; margin-bottom: 20px;
+    }
+    .feedback.show { opacity: 1; }
+    .feedback-icon { font-size: 1.5rem; flex-shrink: 0; }
+    .feedback-text { font-size: 0.9rem; line-height: 1.5; }
+    .feedback-text strong { font-size: 1rem; }
+    .feedback.exact { border-color: #10b981; }
+    .feedback.great { border-color: #34d399; }
+    .feedback.good  { border-color: #a78bfa; }
+    .feedback.ok    { border-color: #f59e0b; }
+    .feedback.miss  { border-color: #ef4444; }
+
+    .history { width: 100%; max-width: 700px; }
+    .history h2 {
+      font-size: 0.75rem; text-transform: uppercase;
+      letter-spacing: 0.1em; color: #4b5563; margin-bottom: 10px;
+    }
+    .history-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .history-item {
+      font-size: 0.75rem; padding: 3px 8px;
+      border-radius: 4px; font-variant-numeric: tabular-nums;
+    }
+    .history-item.exact { background: #064e3b; color: #6ee7b7; }
+    .history-item.great { background: #064e3b; color: #6ee7b7; }
+    .history-item.good  { background: #2e1065; color: #c4b5fd; }
+    .history-item.ok    { background: #451a03; color: #fbbf24; }
+    .history-item.miss  { background: #450a0a; color: #fca5a5; }
+
+    .level-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .level-num {
+      font-size: 1.5rem; font-weight: 700;
+      color: #e8e8f0; font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .level-dots {
+      display: flex; gap: 4px; align-items: center;
+    }
+    .level-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #2a2a3a;
+      transition: background 0.3s;
+    }
+    .level-dot.filled { background: #a78bfa; }
+
+    @keyframes levelup-flash {
+      0%   { background: #7c3aed; }
+      50%  { background: #a78bfa; }
+      100% { background: #1a1a24; }
+    }
+    .feedback.levelup {
+      animation: levelup-flash 0.8s ease-out forwards;
+      border-color: #a78bfa;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📐 ピクセル距離当てゲーム</h1>
+  <p>2つの四角の間が何ピクセルか当てよう</p>
+</header>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-label">ラウンド</div>
+    <div class="stat-value" id="round">1</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">レベル</div>
+    <div class="level-badge">
+      <span class="level-num">Lv.<span id="level">1</span></span>
+      <div class="level-dots" id="levelDots">
+        <div class="level-dot" id="dot0"></div>
+        <div class="level-dot" id="dot1"></div>
+        <div class="level-dot" id="dot2"></div>
+      </div>
+    </div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">スコア</div>
+    <div class="stat-value score" id="score">0</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">平均誤差</div>
+    <div class="stat-value" id="avg-error">—</div>
+  </div>
+</div>
+
+<div class="game-area" id="gameArea">
+  <div class="rect" id="rectA"></div>
+  <div class="rect" id="rectB"></div>
+
+  <!-- Figma-style measurement overlay -->
+  <svg id="measureSvg">
+    <g id="measureGroup" opacity="0">
+      <!-- dashed measurement line -->
+      <line id="measLine"
+            stroke="#F24822" stroke-width="1.5" stroke-dasharray="3 3"
+            stroke-linecap="round" />
+      <!-- arrowhead at start -->
+      <polygon id="arrowA" fill="#F24822" />
+      <!-- arrowhead at end -->
+      <polygon id="arrowB" fill="#F24822" />
+      <!-- perpendicular tick at start edge -->
+      <line id="tickA" stroke="#F24822" stroke-width="1.5" stroke-linecap="round" />
+      <!-- perpendicular tick at end edge -->
+      <line id="tickB" stroke="#F24822" stroke-width="1.5" stroke-linecap="round" />
+      <!-- label badge -->
+      <rect id="labelRect" rx="3" ry="3" fill="#F24822" />
+      <text id="labelText"
+            fill="white" font-size="11" font-weight="bold"
+            font-family="'Segoe UI', system-ui, sans-serif"
+            text-anchor="middle" dominant-baseline="middle">?</text>
+    </g>
+  </svg>
+</div>
+
+<div class="input-row">
+  <label for="guess">推測:</label>
+  <input type="number" id="guess" class="pixel-input" min="0" max="9999" placeholder="0" />
+  <span class="px-unit">px</span>
+  <button class="btn btn-primary" id="submitBtn">答え合わせ</button>
+  <button class="btn btn-secondary" id="nextBtn" style="display:none">次へ →</button>
+</div>
+
+<div class="feedback" id="feedback">
+  <span class="feedback-icon" id="feedbackIcon"></span>
+  <span class="feedback-text" id="feedbackText"></span>
+</div>
+
+<div class="history">
+  <h2>履歴</h2>
+  <div class="history-list" id="historyList"></div>
+</div>
+
+<script>
+  const gameArea     = document.getElementById('gameArea');
+  const rectA        = document.getElementById('rectA');
+  const rectB        = document.getElementById('rectB');
+  const measureGroup = document.getElementById('measureGroup');
+  const measLine     = document.getElementById('measLine');
+  const arrowA       = document.getElementById('arrowA');
+  const arrowB       = document.getElementById('arrowB');
+  const tickA        = document.getElementById('tickA');
+  const tickB        = document.getElementById('tickB');
+  const labelRect    = document.getElementById('labelRect');
+  const labelText    = document.getElementById('labelText');
+  const guessInput   = document.getElementById('guess');
+  const submitBtn    = document.getElementById('submitBtn');
+  const nextBtn      = document.getElementById('nextBtn');
+  const feedback     = document.getElementById('feedback');
+  const feedbackIcon = document.getElementById('feedbackIcon');
+  const feedbackText = document.getElementById('feedbackText');
+  const roundEl      = document.getElementById('round');
+  const scoreEl      = document.getElementById('score');
+  const avgErrorEl   = document.getElementById('avg-error');
+  const historyList  = document.getElementById('historyList');
+
+  let round = 1, score = 0, totalError = 0;
+  let currentGap = 0, answered = false, horizontal = true;
+  let level = 1, correctInLevel = 0;
+
+  const MAX_LEVEL = 5;
+  const CORRECT_TO_LEVEL_UP = 3;
+
+  // ギャップの選択肢：レベルが上がるほど小さく・細かくなる
+  const GAP_POOLS = [
+    [24, 28, 32, 36, 40],          // Lv.1 — 大きめで分かりやすい
+    [14, 16, 18, 20, 24, 28],      // Lv.2
+    [8, 10, 12, 14, 16, 18],       // Lv.3
+    [4, 6, 8, 10, 12, 14],         // Lv.4
+    [2, 3, 4, 5, 6, 8],            // Lv.5 — 激ムズ
+  ];
+
+  const levelEl   = document.getElementById('level');
+  const dots      = [document.getElementById('dot0'), document.getElementById('dot1'), document.getElementById('dot2')];
+
+  function rand(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  // Draw Figma-style measurement annotation.
+  // x1,y1 = start edge point; x2,y2 = end edge point; isH = horizontal
+  // labelValue = string to show ("?" or "32px")
+  function drawMeasure(x1, y1, x2, y2, isH, labelValue) {
+    const ARROW = 6;   // arrowhead length
+    const TICK  = 6;   // perpendicular tick half-length
+    const PAD   = 4;   // gap between arrow tip and dashed line
+
+    if (isH) {
+      // horizontal: arrows point inward (right at x1, left at x2)
+      // arrowA at x1 pointing right  ▶
+      arrowA.setAttribute('points',
+        `${x1},${y1-ARROW/2} ${x1+ARROW},${y1} ${x1},${y1+ARROW/2}`);
+      // arrowB at x2 pointing left  ◀
+      arrowB.setAttribute('points',
+        `${x2},${y2-ARROW/2} ${x2-ARROW},${y2} ${x2},${y2+ARROW/2}`);
+      // dashed line between arrowheads
+      measLine.setAttribute('x1', x1 + ARROW + PAD);
+      measLine.setAttribute('y1', y1);
+      measLine.setAttribute('x2', x2 - ARROW - PAD);
+      measLine.setAttribute('y2', y2);
+      // perpendicular ticks (vertical)
+      tickA.setAttribute('x1', x1); tickA.setAttribute('y1', y1 - TICK);
+      tickA.setAttribute('x2', x1); tickA.setAttribute('y2', y1 + TICK);
+      tickB.setAttribute('x1', x2); tickB.setAttribute('y1', y2 - TICK);
+      tickB.setAttribute('x2', x2); tickB.setAttribute('y2', y2 + TICK);
+      // label
+      setLabel((x1 + x2) / 2, y1 - 14, labelValue);
+    } else {
+      // vertical: arrows point inward (down at y1, up at y2)
+      // arrowA at y1 pointing down  ▼
+      arrowA.setAttribute('points',
+        `${x1-ARROW/2},${y1} ${x1},${y1+ARROW} ${x1+ARROW/2},${y1}`);
+      // arrowB at y2 pointing up  ▲
+      arrowB.setAttribute('points',
+        `${x2-ARROW/2},${y2} ${x2},${y2-ARROW} ${x2+ARROW/2},${y2}`);
+      // dashed line
+      measLine.setAttribute('x1', x1);
+      measLine.setAttribute('y1', y1 + ARROW + PAD);
+      measLine.setAttribute('x2', x2);
+      measLine.setAttribute('y2', y2 - ARROW - PAD);
+      // perpendicular ticks (horizontal)
+      tickA.setAttribute('x1', x1 - TICK); tickA.setAttribute('y1', y1);
+      tickA.setAttribute('x2', x1 + TICK); tickA.setAttribute('y2', y1);
+      tickB.setAttribute('x1', x2 - TICK); tickB.setAttribute('y1', y2);
+      tickB.setAttribute('x2', x2 + TICK); tickB.setAttribute('y2', y2);
+      // label (to the right of the line)
+      setLabel(x1 + 20, (y1 + y2) / 2, labelValue);
+    }
+
+    measureGroup.setAttribute('opacity', '1');
+  }
+
+  function setLabel(cx, cy, text) {
+    labelText.setAttribute('x', cx);
+    labelText.setAttribute('y', cy);
+    labelText.textContent = text;
+    // size the background rect around the text
+    const PAD_X = 5, PAD_Y = 3;
+    const w = Math.max(text.length * 7, 20) + PAD_X * 2;
+    const h = 16 + PAD_Y * 2;
+    labelRect.setAttribute('x', cx - w / 2);
+    labelRect.setAttribute('y', cy - h / 2);
+    labelRect.setAttribute('width', w);
+    labelRect.setAttribute('height', h);
+  }
+
+  function getMeasurePoints(a, b, isH) {
+    if (isH) {
+      // rects fill full height — measure line runs horizontally at vertical center
+      const x1  = a.x + a.w;
+      const x2  = b.x;
+      const midY = gameArea.clientHeight / 2;
+      return { x1, y1: midY, x2, y2: midY };
+    } else {
+      // rects fill full width — measure line runs vertically at horizontal center
+      const y1  = a.y + a.h;
+      const y2  = b.y;
+      const midX = gameArea.clientWidth / 2;
+      return { x1: midX, y1, x2: midX, y2 };
+    }
+  }
+
+  function updateLevelUI() {
+    levelEl.textContent = level;
+    dots.forEach((dot, i) => {
+      dot.classList.toggle('filled', i < correctInLevel);
+    });
+  }
+
+  function newRound() {
+    answered = false;
+    guessInput.value = '';
+    guessInput.disabled = false;
+    submitBtn.style.display = '';
+    nextBtn.style.display = 'none';
+    feedback.className = 'feedback';
+    feedbackIcon.textContent = '';
+    feedbackText.innerHTML = '';
+    measureGroup.setAttribute('opacity', '0');
+
+    const areaW = gameArea.clientWidth;
+    const areaH = gameArea.clientHeight;
+
+    const pool = GAP_POOLS[level - 1];
+    currentGap = pool[rand(0, pool.length - 1)];
+    horizontal = Math.random() > 0.35;
+
+    let aX, aY, aW, aH, bX, bY, bW, bH;
+
+    if (horizontal) {
+      // split point: where rectA ends (20%–75% of width)
+      const splitX = rand(Math.floor(areaW * 0.2), Math.floor(areaW * 0.75));
+      aX = 0; aY = 0; aW = splitX; aH = areaH;
+      bX = splitX + currentGap; bY = 0;
+      bW = areaW - splitX - currentGap; bH = areaH;
+    } else {
+      // split point: where rectA ends (20%–75% of height)
+      const splitY = rand(Math.floor(areaH * 0.2), Math.floor(areaH * 0.75));
+      aX = 0; aY = 0; aW = areaW; aH = splitY;
+      bX = 0; bY = splitY + currentGap;
+      bW = areaW; bH = areaH - splitY - currentGap;
+    }
+
+    rectA.style.cssText = `left:${aX}px;top:${aY}px;width:${aW}px;height:${aH}px`;
+    rectB.style.cssText = `left:${bX}px;top:${bY}px;width:${bW}px;height:${bH}px`;
+    rectA._d = { x: aX, y: aY, w: aW, h: aH };
+    rectB._d = { x: bX, y: bY, w: bW, h: bH };
+
+    // show measurement indicator immediately (with "?" label)
+    const { x1, y1, x2, y2 } = getMeasurePoints(rectA._d, rectB._d, horizontal);
+    drawMeasure(x1, y1, x2, y2, horizontal, '?');
+
+    roundEl.textContent = round;
+    guessInput.focus();
+  }
+
+  function getGrade(error) {
+    if (error === 0) return 'exact';
+    if (error <= 2)  return 'great';
+    if (error <= 8)  return 'good';
+    if (error <= 20) return 'ok';
+    return 'miss';
+  }
+
+  const GRADE_INFO = {
+    exact: { icon: '🎯', label: 'パーフェクト！', pts: 100 },
+    great: { icon: '✨', label: 'ほぼ正解！',      pts: 80  },
+    good:  { icon: '👍', label: 'なかなか！',      pts: 50  },
+    ok:    { icon: '🤔', label: 'まあまあ',        pts: 20  },
+    miss:  { icon: '😬', label: 'もう少し！',      pts: 0   },
+  };
+
+  function submit() {
+    if (answered) return;
+    const guess = parseInt(guessInput.value, 10);
+    if (isNaN(guess) || guess < 0) { guessInput.focus(); return; }
+
+    answered = true;
+    guessInput.disabled = true;
+    submitBtn.style.display = 'none';
+    nextBtn.style.display = '';
+
+    // update label to show real value
+    const { x1, y1, x2, y2 } = getMeasurePoints(rectA._d, rectB._d, horizontal);
+    drawMeasure(x1, y1, x2, y2, horizontal, `${currentGap}px`);
+
+    const error = Math.abs(guess - currentGap);
+    const grade = getGrade(error);
+    const info  = GRADE_INFO[grade];
+
+    score += info.pts;
+    totalError += error;
+    scoreEl.textContent = score;
+    avgErrorEl.textContent = (totalError / round).toFixed(1) + 'px';
+
+    // 正解（8px以内）でレベル進捗カウント
+    const isCorrect = error <= 8;
+    let leveledUp = false;
+    if (isCorrect) {
+      correctInLevel++;
+      if (correctInLevel >= CORRECT_TO_LEVEL_UP && level < MAX_LEVEL) {
+        level++;
+        correctInLevel = 0;
+        leveledUp = true;
+      }
+    }
+    updateLevelUI();
+
+    const diff = error === 0 ? '完全一致！'
+      : guess < currentGap ? `${error}px 小さい`
+      : `${error}px 大きい`;
+
+    if (leveledUp) {
+      feedback.className = 'feedback show levelup';
+      feedbackIcon.textContent = '🆙';
+      feedbackText.innerHTML =
+        `<strong>LEVEL UP！ Lv.${level} へ！</strong>　正解: <strong>${currentGap}px</strong>　` +
+        `あなた: <strong>${guess}px</strong>（${diff}）　+${info.pts}pts`;
+    } else {
+      feedback.className = `feedback show ${grade}`;
+      feedbackIcon.textContent = info.icon;
+      feedbackText.innerHTML =
+        `<strong>${info.label}</strong>　正解: <strong>${currentGap}px</strong>　` +
+        `あなた: <strong>${guess}px</strong>（${diff}）　+${info.pts}pts`;
+    }
+
+    const badge = document.createElement('span');
+    badge.className = `history-item ${grade}`;
+    badge.textContent = `R${round}: ${guess}→${currentGap}px`;
+    historyList.prepend(badge);
+
+    nextBtn.focus();
+  }
+
+  submitBtn.addEventListener('click', submit);
+  nextBtn.addEventListener('click', () => { round++; newRound(); });
+  guessInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (!answered) submit(); else { round++; newRound(); }
+  });
+
+  newRound();
+</script>
+</body>
+</html>
